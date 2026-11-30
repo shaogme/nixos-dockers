@@ -1,6 +1,6 @@
 # dev-env
 
-`dev-env` 是 `nixos-dockers` 使用的开发环境运行时。它用 Rust 读取 TOML profile，按继承关系和来源优先级合并配置，执行声明的 provider，并把同一份最终环境注入到命令、shell、SSH login shell 和兼容 shim 中。
+`dev-env` 是 `nixos-dockers` 使用的开发环境运行时。它用 Rust 读取 TOML profile，按继承关系和来源优先级合并配置，执行声明的 provider，并把同一份最终环境注入到命令、shell、SSH login shell 和显式 shell shim 中。
 
 它解决的是“一个进程应该看到什么环境”，不是容器基础设施初始化器。UID/GID、HOME、目录、软链接、SSH host key 和权限切换属于相邻的 [`container-init`](../container-init/README.md)；两者可以读取同一个 profile，但使用不同的顶层命名空间。
 
@@ -74,45 +74,38 @@ GID 1000。Compose 未设置 `HOST_UID` 时会使用已验证的 workspace 挂�
 
 ### 在开发容器中使用
 
-镜像构建层会把 runtime 安装到 `/usr/bin/dev-env`，把基础 profile 放到 `/etc/dev-env/profiles.d/00-nixos-docker.toml`，并写入 `/etc/dev-env/default-profile`。进入容器后，推荐所有新会话都显式经过 `dev-env`：
+镜像构建层会把 runtime 安装到 `/usr/bin/dev-env`，并提供指向同一 CLI 的简短命令 `/usr/bin/dev`。基础 profile 位于 `/etc/dev-env/profiles.d/00-nixos-docker.toml`，默认 profile 写在 `/etc/dev-env/default-profile`。进入已运行的容器后，可显式使用 `dev shell` 获取开发环境：
 
 ```bash
 # 进入默认 shell
-docker exec -it <container> dev-env shell
+docker exec --user dev -it <container> dev shell
 
 # 执行任意非 shell 命令
-docker exec <container> dev-env exec -- printf '%s\n' 'command environment'
+docker exec --user dev <container> dev exec -- printf '%s\n' 'command environment'
 
 # 查看脱敏后的最终环境
-docker exec <container> dev-env print --format json
+docker exec --user dev <container> dev print --format json
 
 # 查看 profile chain、fingerprint 和 provenance
-docker exec <container> dev-env explain
-docker exec <container> dev-env explain environment.variables.PATH
+docker exec --user dev <container> dev explain
+docker exec --user dev <container> dev explain environment.variables.PATH
 
 # 检查 workspace、shell 和 provider 是否可用
-docker exec <container> dev-env doctor --json
+docker exec --user dev <container> dev doctor --json
 ```
 
-镜像还可以把 `/bin/bash` 和 `/usr/bin/bash` 做成兼容 shim。root 启动的
-`docker exec ... bash -lc ...` 会先重新进入 `container-init` 的身份 Bootstrap，
-通过 backend Prepare 获取环境并启动真实 Bash；已经以目标用户运行的 shell 也只请求同一 backend：
+`/bin/bash` 和 `/usr/bin/bash` 保持为真实 Bash executable。直接运行 Bash 不会连接
+backend 或注入开发环境；需要环境时显式调用 `dev shell` 或 `dev exec`：
 
 ```bash
-docker exec -it <container> bash -lc 'printf "%s\\n" "$PATH"'
-docker exec -it <container> /bin/bash -lc 'id && printf "%s\\n" "$HOME"'
+docker exec --user dev -it <container> dev shell
+docker exec --user dev <container> dev exec -- bash -lc 'printf "%s\\n" "$PATH"'
+docker exec <container> /bin/bash -lc 'printf "%s\\n" "$BASH_VERSION"'
 ```
 
-需要 root 时显式声明：
-
-```bash
-docker exec -e RUN_AS_ROOT=1 -it <container> bash
-```
-
-`/usr/bin/dev-env-login-shell` 是 root SSH 使用的稳定 login shell；`/bin/sh` 和
-`/usr/local/libexec/dev-env/real/bash` 是绕过 Bootstrap 的低层入口。直接使用
-`docker exec ... /bin/sh` 不会自动运行 `dev-env`；需要开发环境时请使用
-`dev-env exec -- sh ...`。
+`/usr/bin/dev-env-login-shell` 是 root SSH 使用的稳定 login shell。直接使用
+`docker exec ... /bin/sh` 或 Bash 不会自动运行 `dev-env`；需要开发环境时请使用
+`dev exec -- sh ...` 或 `dev shell`。
 
 ### 从源码构建
 
@@ -168,10 +161,9 @@ provider 子树。某个父进程仍存活时，其后代不属于 outer reaper 
 | --- | --- | --- |
 | Docker 默认命令 | `container-init` → `dev-env backend` → `dev-env exec/shell` | backend snapshot、当前用户、cwd、provider |
 | `docker exec` 非 shell 命令 | `dev-env exec -- <command>` | backend snapshot + 当前 context |
-| `docker exec` 交互 shell | `dev-env shell` | backend snapshot + 当前 context |
-| root 的 Bash 调用 | `/bin/bash` 或 `/usr/bin/bash` shim | backend Bootstrap 身份、Prepare 并转发原始 argv |
-| 非 root 的 Bash 调用 | `/bin/bash` 或 `/usr/bin/bash` shim | 请求 backend 并转发原始 argv |
-| 显式 root | `RUN_AS_ROOT=1 ... bash` | 保留 root，仍物化环境 |
+| `docker exec` 交互 shell | `dev shell` | backend snapshot + 当前进程身份与 cwd |
+| `docker exec` 普通 Bash | `/bin/bash` 或 `/usr/bin/bash` | 不连接 backend，不注入开发环境 |
+| 显式 root shell | `docker exec --user 0 ... dev shell` | 保留 root，并物化环境 |
 | SSH 登录 | `/usr/bin/dev-env-login-shell` | backend snapshot + SSH 用户 context |
 | 仅查看 | `print` / `explain` / `doctor` | 不启动目标 shell；`explain`/`doctor` 不执行 provider |
 
@@ -235,4 +227,4 @@ nixos-dockers/
 - `trust` 命令当前只把文件或 SHA-256 哈希追加到 trust store；现有 CLI loader 尚未把该 store 作为 workspace 配置的自动准入门禁。实际能否覆盖配置，仍由 profile 的 policy 和来源权限检查决定。
 - 外部 provider 协议的编解码类型已经在 `dev-env-provider` 中定义，但默认 `ProviderRunner` 当前运行的是通用 executable + argv provider，不会自动发现或启动 `dev-env-provider-*`。
 - `untrusted_workspace` 已进入模型并可配置，但当前 environment CLI 主要通过来源类别和 allow-list 拒绝不允许的覆盖，不实现交互式 prompt。
-- `/bin/bash` shim 的真实 shell 路径必须与 shim 路径分离；否则会触发递归或启动错误。
+- 基础镜像的 Bash 路径直接指向 Bash；开发环境通过 `dev shell` 或 `dev exec` 显式进入。

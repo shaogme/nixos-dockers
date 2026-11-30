@@ -122,19 +122,19 @@ Docker daemon 不会为已运行容器重新执行 Entrypoint，因此它不会�
 `container-init` 的身份解析和降权。镜像可以把 shell 兼容入口配置为 runtime
 shim；该 shim 应通过显式配置的 `container-init exec` 路径重新执行，再由运行中的
 backend 完成身份 reconciliation。shim 的环境变量、真实 shell 路径和 backend
-协议属于上层 runtime，不是 `container-init` 的固定实现。
+协议属于上层 runtime，不是 `container-init` 的固定实现。`nixos-dockers/base` 不替换
+Bash 路径；在已运行容器中要显式进入开发环境，请使用 `dev shell`。
 
 `HOST_UID`、`HOST_GID`、`CONTAINER_HOME` 和 `RUN_AS_ROOT` 会随继承环境传给
-Bootstrap。需要保留 root 时显式使用：
+Bootstrap。要在已运行的容器中以 root 使用显式开发环境 shell：
 
 ```bash
-docker exec -e RUN_AS_ROOT=1 -it <container> bash
+docker exec --user 0 -it <container> dev shell
 ```
 
 profile 可以把 root SSH 的稳定 login shell 指向 runtime 提供的入口；它不会因为
-shell shim 而把 root 登录映射到开发用户。低层 shell 入口不会自动运行身份
-Bootstrap。`docker exec` 的自动身份行为来自 shim 委托，不是 Docker daemon 修改了
-容器默认用户。
+shell shim 而把 root 登录映射到开发用户。直接运行 `docker exec ... bash` 会启动普通 Bash，
+不会连接 runtime backend；`RUN_AS_ROOT` 只在 `container-init` 执行 Bootstrap 时读取。
 
 `container-init` 的 Bootstrap 和 handoff 行为不依赖 dev-env 的 readiness 状态。handoff 后，
 `dev-env backend` 会先完成控制面初始化并允许环境请求，再并行准备初始 shell/service；

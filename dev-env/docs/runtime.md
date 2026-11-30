@@ -177,15 +177,13 @@ dev-env shim \
   -- -lc 'echo "$PATH"'
 ```
 
-非 root shim 只负责：请求 backend Prepare → 使用不可递归的绝对 real path → 原样转发 argv。
-镜像中的 `/bin/bash` 和 `/usr/bin/bash` 是指向 `dev-env` 的 symlink；CLI 根据
-argv0 把它识别为 Bash shim，并使用 `DEVENV_REAL_SHELL` 或默认
-`/usr/local/libexec/dev-env/real/bash`。root shim 先以继承环境调用
-`container-init exec -- real-bash ...`；container-init 的 runtime handoff prefix 将其
-转换为 `dev-env exec -- real-bash ...`，完成目标 UID/GID 后再由 dev-env backend
-Prepare 注入环境。它不重新读取 profile，也不会触发启动 action 或覆盖启动 receipt。
+`dev-env shim` 是供镜像作者显式配置独立 shell launcher 的命令。基础镜像不把
+`/bin/bash` 或 `/usr/bin/bash` 替换为 shim；这两个路径直接启动 Bash。需要开发环境时使用
+`dev shell` 或 `dev exec`。自定义 shim 可请求 backend Prepare 后，用独立的绝对路径启动
+真实 shell，并原样转发 argv；root shim 也可通过上层 runtime 配置先执行
+`container-init exec`，再由运行中的 backend 注入环境。
 
-`--real` 与配置的 shim 路径必须分离。直接将 real shell 配置成 `/bin/bash` 会导致 `/bin/bash` 再回到 dev-env，应该把真实 executable 放在 profile 明确的非 shim 路径。
+`--real` 与 shim launcher 路径必须分离，避免递归调用。
 
 ### `print`
 
@@ -302,17 +300,15 @@ Compose 传入的 `CARGO_INCREMENTAL`、`CARGO_TARGET_DIR`、`SCCACHE_DIR`、
 Docker daemon 不会重新运行原 entrypoint，因此推荐：
 
 ```bash
-docker exec -it <container> dev-env shell
-docker exec <container> dev-env exec -- cargo test
-docker exec <container> dev-env print --format json
+docker exec --user dev -it <container> dev shell
+docker exec --user dev <container> dev exec -- cargo test
+docker exec --user dev <container> dev print --format json
 ```
 
-如果镜像安装 Bash shim，root 的 `docker exec -it <container> bash -lc ...` 和
-`docker exec -it <container> /bin/bash -lc ...` 会先重新进入身份 Bootstrap，再
-通过 dev-env backend materialize；非 root 调用则直接 materialize。需要保留 root 身份时显式传入
-`RUN_AS_ROOT=1`。直接指定 `/nix/store/.../bash`、
-`/bin/sh` 或任意非 shell binary 不会自动注入开发环境；此时请显式写
-`dev-env exec --`。
+`docker exec` 不会重新运行 entrypoint，因此 Bash、`/bin/sh` 和其他普通程序都不会自动
+经过身份 Bootstrap 或 backend。直接 Bash 调用继续使用 Bash 本身；需要开发环境时使用
+`dev shell` 或 `dev exec -- <command>`。`dev` 按调用者当前 UID 运行；要以开发用户进入时
+传入 `--user dev`，要以 root 运行时传入 `--user 0`。
 
 ### SSH
 

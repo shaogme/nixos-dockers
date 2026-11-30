@@ -183,6 +183,7 @@ test_loaded_image() {
         fi
         test -x /usr/bin/container-init
         test -x /usr/bin/dev-env
+        test -x /usr/bin/dev
         test -x /usr/bin/dev-env-provider-worker
         test -x /bin/bash
         test -x /usr/bin/env
@@ -190,6 +191,14 @@ test_loaded_image() {
         test -d /nix/var/nix/profiles/per-user
     ' )"
     assert_contains "$base_boundary" 'nix'
+
+    echo "==> validating Bash without a runtime backend"
+    local shell_path bash_version
+    for shell_path in /bin/bash /usr/bin/bash; do
+        bash_version="$(docker run --rm --entrypoint "$shell_path" "$attr:latest" \
+            --noprofile --norc -c 'printf "%s" "$BASH_VERSION"')"
+        [[ -n "$bash_version" ]]
+    done
 
     echo "==> validating container-init plan"
     plan="$(docker run --rm --entrypoint /usr/bin/container-init "$attr:latest" plan --json)"
@@ -236,7 +245,7 @@ test_loaded_image() {
 
     local exec_container="nixos-dockers-${image}-${attr//[^a-zA-Z0-9_.-]/-}-exec-$$"
     local exec_output low_level root_output
-    echo "==> validating root docker exec Bash bootstrap ($exec_container)"
+    echo "==> validating explicit dev shell and raw Bash ($exec_container)"
     containers+=("$exec_container")
     docker run --detach --name "$exec_container" \
         --env HOST_UID="$host_uid:$host_gid" \
@@ -248,16 +257,12 @@ test_loaded_image() {
     assert_contains "$readiness_output" '"control_plane":"serving"'
     wait_for_initial_runtime "$exec_container" >/dev/null
 
-    exec_output="$(docker exec --env EXPECTED_UID="$expected_uid" --env EXPECTED_GID="$expected_gid" "$exec_container" bash -lc \
-        'test "$USER" = dev && test "$HOME" = /home/dev && test "$(id -u)" = "$EXPECTED_UID" && test "$(id -g)" = "$EXPECTED_GID" && test "$(stat -c %u:%g /home/dev)" = "$EXPECTED_UID:$EXPECTED_GID"')"
+    exec_output="$(docker exec --user "$expected_uid:$expected_gid" --env EXPECTED_UID="$expected_uid" --env EXPECTED_GID="$expected_gid" "$exec_container" dev shell -- -c \
+        'test "$USER" = dev && test "$HOME" = /home/dev && test "$(id -u)" = "$EXPECTED_UID" && test "$(id -g)" = "$EXPECTED_GID" && test "$(stat -c %u:%g /home/dev)" = "$EXPECTED_UID:$EXPECTED_GID" && test -n "$NIX_PATH"')"
     [[ -z "$exec_output" ]]
 
-    exec_output="$(docker exec --env EXPECTED_UID="$expected_uid" --env EXPECTED_GID="$expected_gid" "$exec_container" /bin/bash -lc \
-        'test "$USER" = dev && test "$HOME" = /home/dev && test "$(id -u)" = "$EXPECTED_UID" && test "$(id -g)" = "$EXPECTED_GID" && test "$(stat -c %u:%g /home/dev)" = "$EXPECTED_UID:$EXPECTED_GID"')"
-    [[ -z "$exec_output" ]]
-
-    root_output="$(docker exec -e RUN_AS_ROOT=1 "$exec_container" bash -lc \
-        'test "$USER" = root && test "$HOME" = /root && test "$(id -u)" = 0 && test "$(id -g)" = 0 && test "$(stat -c %u:%g /root)" = "0:0" && test "$(stat -c %U /root)" = root')"
+    root_output="$(docker exec "$exec_container" /bin/bash --noprofile --norc -c \
+        'test "$(id -u)" = 0 && test -n "$BASH_VERSION"')"
     [[ -z "$root_output" ]]
 
     echo "==> validating abstract backend transport from restricted working directories"
@@ -294,10 +299,10 @@ test_loaded_image() {
         [[ "$(cat "$tmp_dir/concurrent-exec-$((index + 1)).out")" == "concurrent-$((index + 1))" ]]
     done
 
-    exec_output="$(printf '%s\n' 'printf "%s" "nixos-docker stdin handoff"' | docker exec -i "$exec_container" bash)"
+    exec_output="$(printf '%s\n' 'printf "%s" "nixos-docker stdin handoff"' | docker exec -i "$exec_container" dev shell)"
     [[ "$exec_output" == 'nixos-docker stdin handoff' ]]
 
-    interactive_output="$(printf '%s\n' 'printf "%s\n" "nixos-docker interactive shell"' 'exit' | script --quiet --return --command "docker exec -it \"$exec_container\" bash" /dev/null)"
+    interactive_output="$(printf '%s\n' 'printf "%s\n" "nixos-docker interactive shell"' 'exit' | script --quiet --return --command "docker exec -it \"$exec_container\" dev shell" /dev/null)"
     assert_contains "$interactive_output" 'nixos-docker interactive shell'
 
     low_level="$(docker exec "$exec_container" /bin/sh -c 'test "$(id -u)" = 0 && printf "%s" "${BASH-unset}"')"

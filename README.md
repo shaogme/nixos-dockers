@@ -7,7 +7,7 @@ This repository builds two multi-architecture container images with Nix:
 
 | Image | Role | Contents |
 | --- | --- | --- |
-| `ghcr.io/shaogme/nixos-dockers/base` | Runtime | Nix, `container-init`, `dev-env`, Bash, core shell utilities, and FHS compatibility libraries |
+| `ghcr.io/shaogme/nixos-dockers/base` | Runtime | Nix, `container-init`, `dev-env` (`dev` shortcut), Bash, core shell utilities, and FHS compatibility libraries |
 | `ghcr.io/shaogme/nixos-dockers/podman` | Engine | Rootless Podman service, its OCI runtime, network helpers, and storage support |
 
 The `base` image is a small NixOS userspace for derived runtime images. It does not
@@ -44,6 +44,14 @@ handoff. `dev-env` reads the environment profile and applies its declared provid
 configuration. Their DSLs are separate even when both namespaces appear in the same
 profile file. See the [`dev-env` guide](dev-env/README.md) and
 [`container-init` guide](container-init/README.md).
+
+For an explicit shell inside an already running container, use `dev shell`; `/bin/bash`
+and `/usr/bin/bash` remain ordinary Bash executables and do not request a materialized
+development environment when called directly:
+
+```bash
+docker exec --user dev -it <container> dev shell
+```
 
 ## Podman engine image
 

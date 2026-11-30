@@ -157,13 +157,9 @@ fn parser_keeps_command_argv_and_supports_login_launcher() {
     let login = Cli::parse_strings(["/usr/bin/dev-env-login-shell", "-c", "printf ok"]).unwrap();
     assert!(matches!(login.command(), CliCommand::LoginShell { args } if args.len() == 2));
 
-    let bash = Cli::parse_strings(["/bin/bash", "-c", "printf ok"]).unwrap();
     assert!(matches!(
-        bash.command(),
-        CliCommand::Shim { ref shell, ref real, ref args }
-            if shell == "bash"
-                && real == std::path::Path::new("/usr/local/libexec/dev-env/real/bash")
-                && args.len() == 2
+        Cli::parse_strings(["/bin/bash", "-c", "printf ok"]),
+        Err(ParseError::UnknownOption { option }) if option == "-c"
     ));
 }
 
@@ -594,7 +590,7 @@ fn cli_error_keeps_a_structured_loader_error_as_its_source() {
 
 #[cfg(unix)]
 #[test]
-fn root_bash_shim_rebootstraps_with_original_argv_and_runtime_inputs() {
+fn root_explicit_shim_rebootstraps_with_original_argv_and_runtime_inputs() {
     use std::os::unix::{
         fs::{MetadataExt, PermissionsExt},
         process::CommandExt,
@@ -624,7 +620,7 @@ fn root_bash_shim_rebootstraps_with_original_argv_and_runtime_inputs() {
 
     let mut command = fixture.command();
     command
-        .arg0("/bin/bash")
+        .arg0("dev-env")
         .env("DEVENV_CONTAINER_INIT", &container_init)
         .env("DEVENV_BOOTSTRAP_REAL_SHELL", &real_shell)
         .env("HOST_UID", "1001:1002")
@@ -632,6 +628,12 @@ fn root_bash_shim_rebootstraps_with_original_argv_and_runtime_inputs() {
         .env("CONTAINER_HOME", "/home/user")
         .env("RUN_AS_ROOT", "0")
         .args([
+            "shim",
+            "--shell",
+            "bash",
+            "--real",
+            real_shell.to_str().unwrap(),
+            "--",
             "-l",
             "-c",
             "printf '%s' \"argument\"",
@@ -667,7 +669,7 @@ struct InvalidBootstrapCase {
 
 #[cfg(unix)]
 #[test]
-fn root_bash_shim_reports_invalid_bootstrap_configuration() {
+fn root_explicit_shim_reports_invalid_bootstrap_configuration() {
     use std::os::unix::process::CommandExt;
 
     if unsafe { geteuid() } != 0 {
@@ -690,7 +692,10 @@ fn root_bash_shim_reports_invalid_bootstrap_configuration() {
 
     for case in cases {
         let mut command = fixture.command();
-        command.arg0("/bin/bash");
+        command.arg0("dev-env");
+        command.args([
+            "shim", "--shell", "bash", "--real", "/bin/sh", "--", "-c", "true",
+        ]);
         if let Some(container_init) = case.container_init {
             command.env("DEVENV_CONTAINER_INIT", container_init);
         }

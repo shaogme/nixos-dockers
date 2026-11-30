@@ -48,9 +48,11 @@ let
     mkdir -p $out/bin $out/usr/bin
     ln -s ${containerInit}/bin/container-init $out/bin/container-init
     ln -s ${devEnv}/bin/dev-env $out/bin/dev-env
+    ln -s dev-env $out/bin/dev
     ln -s ${devEnv}/bin/dev-env-provider-worker $out/bin/dev-env-provider-worker
     ln -s ${containerInit}/bin/container-init $out/usr/bin/container-init
     ln -s ${devEnv}/bin/dev-env $out/usr/bin/dev-env
+    ln -s dev-env $out/usr/bin/dev
     ln -s ${devEnv}/bin/dev-env-provider-worker $out/usr/bin/dev-env-provider-worker
     ln -s dev-env $out/bin/dev-env-login-shell
     ln -s dev-env $out/usr/bin/dev-env-login-shell
@@ -261,12 +263,8 @@ in
       mkdir -p usr/local/libexec/dev-env/real
       ln -sf ${pkgs.bashInteractive}/bin/bash usr/local/libexec/dev-env/real/bash
       ln -sf ${pkgs.bashInteractive}/bin/bash usr/local/libexec/dev-env/real/sh
-      # /bin/bash is the compatibility shim. The real shell is kept outside
-      # the shim path so invoking it cannot recurse into dev-env.
-      rm -f bin/bash
-      ln -sf /usr/bin/dev-env bin/bash
-      rm -f usr/bin/bash
-      ln -sf dev-env usr/bin/bash
+      ln -sf ${pkgs.bashInteractive}/bin/bash bin/bash
+      ln -sf ${pkgs.bashInteractive}/bin/bash usr/bin/bash
       # Keep /bin/sh as a plain POSIX shell. Commands handed off through
       # dev-env are still materialized; --entrypoint /bin/sh remains useful
       # for low-level image diagnostics without invoking the runtime.

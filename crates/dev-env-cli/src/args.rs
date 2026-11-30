@@ -6,7 +6,6 @@ use {
     dev_env_loader::CliPatch,
     dev_env_model::{OverrideOperation, OverrideSpec, ValueTree},
     std::{
-        env::var_os,
         ffi::OsString,
         path::{Path, PathBuf},
     },
@@ -88,8 +87,6 @@ pub struct CliOptions {
     pub startup_timeout_ms: Option<u64>,
 }
 
-const DEFAULT_REAL_SHELL: &str = "/usr/local/libexec/dev-env/real/bash";
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cli {
     options: CliOptions,
@@ -144,31 +141,16 @@ impl Cli {
 
 fn parse_os_arguments(arguments: &[OsString]) -> Result<Cli, ParseError> {
     let mut options = CliOptions::default();
-    match Path::new(&arguments[0])
+    if let Some("dev-env-login-shell") = Path::new(&arguments[0])
         .file_name()
         .and_then(|name| name.to_str())
     {
-        Some("dev-env-login-shell") => {
-            return Ok(Cli {
-                options,
-                command: CliCommand::LoginShell {
-                    args: arguments[1..].to_vec(),
-                },
-            });
-        }
-        Some("bash") => {
-            return Ok(Cli {
-                options,
-                command: CliCommand::Shim {
-                    shell: "bash".to_owned(),
-                    real: var_os("DEVENV_REAL_SHELL")
-                        .map(PathBuf::from)
-                        .unwrap_or_else(|| PathBuf::from(DEFAULT_REAL_SHELL)),
-                    args: arguments[1..].to_vec(),
-                },
-            });
-        }
-        _ => {}
+        return Ok(Cli {
+            options,
+            command: CliCommand::LoginShell {
+                args: arguments[1..].to_vec(),
+            },
+        });
     }
     let mut index = 1;
 
