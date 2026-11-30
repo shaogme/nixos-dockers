@@ -37,7 +37,7 @@ workspace test harness 单线程运行，因为 backend startup fixtures 共用�
 如果修改了 Nix 模块或镜像集成，还应从 `nixos-dockers` 目录做最小评估：
 
 ```bash
-nix-instantiate --eval --strict images/rust/image.nix -A rust.imageVersion
+nix-instantiate --eval --strict images/base/image.nix -A base.imageVersion
 ```
 
 需要完整构建镜像时，使用项目现有脚本 [`tests/docker-image.sh`](../../tests/docker-image.sh)，不要在文档示例中假定某个未声明的本地 Docker tag。
@@ -101,7 +101,7 @@ Docker harness 会先构建该 helper。
 
 ```bash
 cd nixos-dockers
-nix-instantiate --eval --strict images/rust/image.nix -A rust.imageVersion
+nix-instantiate --eval --strict images/base/image.nix -A base.imageVersion
 
 # 下面的 image:tag 取实际构建产物或本地已有镜像。
 docker run --rm --entrypoint /usr/bin/dev-env image:tag print --json
@@ -124,7 +124,7 @@ docker run --rm --entrypoint /usr/bin/dev-env-login-shell image:tag -c 'printf "
 | 配置发现、命令和进程替换 | `crates/dev-env-cli/src` |
 | Nix 安装路径、profile 和 shim 链接 | [`modules/core/runtime.nix`](../../modules/core/runtime.nix) |
 | 基础 runtime profile | [`modules/core/runtime.nix`](../../modules/core/runtime.nix) |
-| Rust 派生镜像入口 | [`images/rust/image.nix`](../../images/rust/image.nix) |
+| NixOS base 镜像入口 | [`images/base/image.nix`](../../images/base/image.nix) |
 
 ## 7. 当前实现边界
 

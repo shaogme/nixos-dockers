@@ -80,7 +80,7 @@ bash scripts/qemu-test.sh nixos-reaper
 交互调试时可用 pinned nixpkgs 构建 driver，然后执行 `start_all()` 和 `machine.shell()`：
 
 ```bash
-export NIX_PATH="nixpkgs=$(nix-instantiate --eval --raw -E 'let sources = import ./images/rust/npins; in sources.nixpkgs.outPath')"
+export NIX_PATH="nixpkgs=$(nix-instantiate --eval --raw -E 'let sources = import ./images/base/npins; in sources.nixpkgs.outPath')"
 nix-build tests/container-init-reaper-vm.nix -A driver -o result-reaper
 ./result-reaper/bin/nixos-test-driver
 ```
@@ -155,7 +155,7 @@ crate test binaries。cgroup 写入、挂载和 PID namespace 测试会实际尝
 ## 5. 修改代码时的约束
 
 - Rust 模块遵循 Rust 2018+ 目录结构，不使用 `mod.rs`；
-- 不要把 `/workspace`、默认用户、AI 工具名、Devbox 或 SSH 目录写进通用 Rust handler；这些应来自 profile；
+- 不要把 `/workspace`、默认用户或具体服务目录写进通用 Rust handler；这些应来自 profile；
 - 新增 bootstrap 能力先判断是否能表达为现有结构化 action；不要加入任意 shell 字符串逃逸；
 - 新 action 必须同时更新 model enum、字段校验、plan effect、executor handler、trust/phase 规则和测试；
 - 任何新路径操作都要考虑 NUL、`..`、已有 symlink、mount point、owner、mode、递归和中断恢复；

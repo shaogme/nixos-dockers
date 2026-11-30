@@ -208,7 +208,7 @@ in
       mkdir -p nix/var/nix/profiles/per-user nix/var/nix/gcroots/per-user
       chmod 1777 nix/var/nix/profiles/per-user nix/var/nix/gcroots/per-user
 
-      # 5. FHS Compatibility (Required for VS Code Server, Mise unpatched binaries, etc.)
+      # 5. FHS compatibility for IDE servers and unpatched binaries
       mkdir -p lib lib64 usr/lib64 usr/lib usr/bin usr/lib/x86_64-linux-gnu usr/lib/aarch64-linux-gnu
 
       # Link Dynamic Linker (ld-linux) to nix-ld for unpatched FHS binary support (AMD64 & ARM64)
@@ -244,26 +244,10 @@ in
       ln -sf ${pkgs.coreutils}/bin/dirname usr/bin/dirname
       ln -sf ${pkgs.coreutils}/bin/readlink usr/bin/readlink
       ln -sf ${pkgs.coreutils}/bin/wc usr/bin/wc
-      ln -sf ${pkgs.ripgrep}/bin/rg usr/bin/rg
-      ln -sf ${pkgs.fd}/bin/fd usr/bin/fd
-      ln -sf ${pkgs.jq}/bin/jq usr/bin/jq
-      ln -sf ${pkgs.git}/bin/git usr/bin/git
-      ln -sf ${pkgs.gh}/bin/gh usr/bin/gh
-
       # 8. Setup Nix Search Path & Defexpr for root
       mkdir -p root/.nix-defexpr
       ln -sf ${pkgs.path} root/.nix-defexpr/nixpkgs
 
-      # 9. Container & UID Mapping Tools (Podman support)
-      # Copy binaries so SUID bit can be applied in fakeRootCommands
-      cp -L ${pkgs.shadow}/bin/newuidmap usr/bin/newuidmap
-      cp -L ${pkgs.shadow}/bin/newgidmap usr/bin/newgidmap
-      ln -sf /usr/bin/newuidmap bin/newuidmap
-      ln -sf /usr/bin/newgidmap bin/newgidmap
-      ln -sf ${pkgs.fuse-overlayfs}/bin/fuse-overlayfs usr/bin/fuse-overlayfs
-      ln -sf ${pkgs.fuse-overlayfs}/bin/fuse-overlayfs bin/fuse-overlayfs
-      ln -sf ${pkgs.slirp4netns}/bin/slirp4netns usr/bin/slirp4netns
-      ln -sf ${pkgs.slirp4netns}/bin/slirp4netns bin/slirp4netns
     '';
 
     docker.fakeRootCommands = ''
@@ -275,13 +259,6 @@ in
         chown -R ${toString config.system.defaultUid}:${toString config.system.defaultGid} "$target_home"
       fi
 
-      # Set SUID bit on newuidmap and newgidmap for rootless container execution
-      if [ -f usr/bin/newuidmap ]; then
-        chmod 4755 usr/bin/newuidmap
-      fi
-      if [ -f usr/bin/newgidmap ]; then
-        chmod 4755 usr/bin/newgidmap
-      fi
     '';
   };
 }

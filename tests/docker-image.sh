@@ -13,7 +13,7 @@ fi
 
 image="$1"
 case "$image" in
-    mise|npins|rust) ;;
+    base) ;;
     *)
         echo "unsupported image: $image" >&2
         exit 2
@@ -154,15 +154,42 @@ test_loaded_image() {
     handoff="$(docker run --rm --env RUN_AS_ROOT=1 "$attr:latest" /bin/printf 'nixos-docker entrypoint')"
     assert_contains "$handoff" 'nixos-docker entrypoint'
 
-    local tool_output tool
-    case "$image" in
-        mise) tool=mise ;;
-        npins) tool=npins ;;
-        rust) tool=rustc ;;
-    esac
-    echo "==> validating image tool ($tool)"
-    tool_output="$(docker run --rm --entrypoint /bin/sh "$attr:latest" -c "command -v $tool && $tool --version")"
-    assert_contains "$tool_output" "$tool"
+    echo "==> validating base image metadata and package boundary"
+    [[ "$(nix-instantiate --eval --raw "$image_file" -A role)" == runtime ]]
+    [[ "$(nix-instantiate --eval --json "$image_file" -A outputs)" == '["base"]' ]]
+    [[ "$(docker inspect --format '{{json .Config.Entrypoint}}' "$attr:latest")" == '["/usr/bin/container-init","run","--"]' ]]
+    local exposed_ports
+    exposed_ports="$(docker inspect --format '{{json .Config.ExposedPorts}}' "$attr:latest")"
+    [[ "$exposed_ports" == null || "$exposed_ports" == '{}' ]]
+    local base_boundary
+    base_boundary="$(docker run --rm --entrypoint /bin/sh "$attr:latest" -c '
+        set -eu
+        command -v nix
+        for tool in mise rustc rustup npins; do
+            if command -v "$tool" >/dev/null 2>&1; then
+                echo "unexpected base tool in PATH: $tool" >&2
+                exit 1
+            fi
+        done
+        for path in /usr/bin/rg /usr/bin/fd /usr/bin/jq /usr/bin/git /usr/bin/gh \
+            /usr/bin/podman /usr/bin/newuidmap /usr/bin/newgidmap \
+            /usr/local/share/mise /usr/local/share/rustup /root/.cargo \
+            /data/cache/mise /data/devbox /etc/mise; do
+            test ! -e "$path"
+        done
+        if env | grep -Eq "^(MISE_|DEVBOX_)"; then
+            echo "unexpected tool-specific environment variable" >&2
+            exit 1
+        fi
+        test -x /usr/bin/container-init
+        test -x /usr/bin/dev-env
+        test -x /usr/bin/dev-env-provider-worker
+        test -x /bin/bash
+        test -x /usr/bin/env
+        test -d /workspace
+        test -d /nix/var/nix/profiles/per-user
+    ' )"
+    assert_contains "$base_boundary" 'nix'
 
     echo "==> validating container-init plan"
     plan="$(docker run --rm --entrypoint /usr/bin/container-init "$attr:latest" plan --json)"
@@ -279,74 +306,8 @@ test_loaded_image() {
     docker rm -f "$exec_container" >/dev/null
     unset 'containers[-1]'
 
-    if [[ "$attr" == vscode-* ]]; then
-        local container="nixos-dockers-${image}-$$"
-        echo "==> validating default service deployment ($container)"
-        containers+=("$container")
-        docker run --detach --name "$container" --env RUN_AS_ROOT=1 "$attr:latest" >/dev/null
-        wait_for_running "$container"
-        wait_for_backend "$container"
-        environment="$(docker exec "$container" /usr/bin/dev-env print --format json)"
-        assert_contains "$environment" '"PATH"'
-        echo "==> validating root SSH login shell"
-        handoff="$(docker exec "$container" /bin/sh -c \
-            'test "$(awk -F: '\''$1 == "root" { print $7; exit }'\'' /etc/passwd)" = /usr/bin/dev-env-login-shell')"
-        [[ -z "$handoff" ]]
-        handoff="$(docker exec "$container" /usr/bin/dev-env-login-shell -c \
-            'test "$HOME" = /root && test "$(id -u)" = 0 && test "$(id -g)" = 0 && test "$(stat -c %u:%g /root)" = "0:0" && test "$(stat -c %U /root)" = root')"
-        [[ -z "$handoff" ]]
-        docker rm -f "$container" >/dev/null
-        unset 'containers[-1]'
-    fi
-}
-
-test_builder_image() {
-    local attr="${image}-builder"
-    local archive="$tmp_dir/${attr//\//_}.tar.gz"
-    local entrypoint tool tool_output
-
-    echo "==> evaluating $image#$attr"
-    nix-instantiate --eval --strict "$image_file" -A "$attr.imageVersion" >/dev/null
-
-    local runtime_version builder_version
-    runtime_version="$(nix-instantiate --eval --raw "$image_file" -A "$image.imageVersion")"
-    builder_version="$(nix-instantiate --eval --raw "$image_file" -A "$attr.imageVersion")"
-    [[ "$runtime_version" == "$builder_version" ]]
-
-    echo "==> building $image#$attr"
-    nix-build --no-out-link "$image_file" -A "$attr" -o "$archive"
-
-    echo "==> loading $attr:latest"
-    docker load --input "$archive"
-
-    echo "==> validating builder metadata"
-    entrypoint="$(docker inspect --format '{{json .Config.Entrypoint}}' "$attr:latest")"
-    [[ "$entrypoint" == "null" || "$entrypoint" == "[]" ]]
-
-    case "$image" in
-        mise) tool=mise ;;
-        npins) tool=npins ;;
-        rust) tool=rustc ;;
-    esac
-    echo "==> validating builder tool ($tool)"
-    tool_output="$(docker run --rm --entrypoint /bin/bash "$attr:latest" -c "
-        set -euo pipefail
-        test \"\$(readlink -f /bin/bash)\" != /usr/bin/dev-env
-        test \"\$(readlink -f /usr/bin/bash)\" != /usr/bin/dev-env
-        test ! -e /usr/bin/container-init
-        test ! -e /usr/bin/dev-env
-        command -v $tool
-        $tool --version
-        printf '%s\\n' '#!/usr/bin/env bash' 'set -eu' 'printf builder-shebang' > /tmp/builder-shebang
-        chmod +x /tmp/builder-shebang
-        /tmp/builder-shebang
-    ")"
-    assert_contains "$tool_output" "$tool"
-    assert_contains "$tool_output" builder-shebang
 }
 
 test_loaded_image "$image"
-test_loaded_image "vscode-$image"
-test_builder_image
 
-echo "Docker image tests passed: $image and vscode-$image"
+echo "Docker image tests passed: $image"

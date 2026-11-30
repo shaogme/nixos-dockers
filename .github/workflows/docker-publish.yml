@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       runtime_matrix: ${{ steps.set-matrix.outputs.runtime_matrix }}
-      builder_matrix: ${{ steps.set-matrix.outputs.builder_matrix }}
       engine_matrix: ${{ steps.set-matrix.outputs.engine_matrix }}
     steps:
       - uses: actions/checkout@main
@@ -32,7 +31,6 @@ jobs:
       - id: set-matrix
         run: |
           RUNTIME_MATRIX='[]'
-          BUILDER_MATRIX='[]'
           ENGINE_MATRIX='[]'
           while IFS= read -r file; do
             name="${file#images/}"
@@ -42,15 +40,15 @@ jobs:
             if [[ "$role" == engine ]]; then
               ENGINE_MATRIX=$(jq -c --arg file "$file" --arg role "$role" --argjson outputs "$outputs" \
                 '. + ($outputs | map({file: $file, role: $role, attr: ., name: .}))' <<< "$ENGINE_MATRIX")
-            else
+            elif [[ "$role" == runtime ]]; then
               RUNTIME_MATRIX=$(jq -c --arg file "$file" --arg role "$role" --argjson outputs "$outputs" \
-                '. + ($outputs | map({file: $file, role: $role, attr: ., name: .}) + map({file: $file, role: $role, attr: ("vscode-" + .), name: ("vscode-" + .)}))' <<< "$RUNTIME_MATRIX")
-              BUILDER_MATRIX=$(jq -c --arg file "$file" --arg role "$role" --argjson outputs "$outputs" \
-                '. + ($outputs | map({file: $file, role: $role, attr: (. + "-builder"), name: (. + "-builder")}))' <<< "$BUILDER_MATRIX")
+                '. + ($outputs | map({file: $file, role: $role, attr: ., name: .}))' <<< "$RUNTIME_MATRIX")
+            else
+              echo "unsupported image role '$role' in $file" >&2
+              exit 1
             fi
           done < <(find images -maxdepth 2 -name "image.nix" | sort)
           echo "runtime_matrix=$RUNTIME_MATRIX" >> $GITHUB_OUTPUT
-          echo "builder_matrix=$BUILDER_MATRIX" >> $GITHUB_OUTPUT
           echo "engine_matrix=$ENGINE_MATRIX" >> $GITHUB_OUTPUT
 
   build-and-publish-engines:
@@ -71,26 +69,8 @@ jobs:
       role: ${{ matrix.target.role }}
     secrets: inherit
 
-  build-and-publish-builders:
-    needs: discover
-    if: ${{ needs.discover.outputs.builder_matrix != '[]' && needs.discover.outputs.builder_matrix != '' }}
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJson(needs.discover.outputs.builder_matrix) }}
-    uses: ./.github/workflows/build-image.yml
-    with:
-      file: ${{ matrix.target.file }}
-      attr: ${{ matrix.target.attr }}
-      name: ${{ matrix.target.name }}
-      role: ${{ matrix.target.role }}
-    secrets: inherit
-
   build-and-publish-runtimes:
-    needs: [discover, build-and-publish-builders]
+    needs: discover
     if: ${{ needs.discover.outputs.runtime_matrix != '[]' && needs.discover.outputs.runtime_matrix != '' }}
     permissions:
       contents: read

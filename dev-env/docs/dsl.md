@@ -63,7 +63,7 @@ remove = []
 merge = "strict"
 workspace_can_override = [
   "shell.default",
-  "features.devbox.auto_init",
+  "features.sample_tool.auto_init",
   "environment.variables.*",
 ]
 cli_can_override = ["shell.default", "environment.variables.*"]
@@ -215,33 +215,29 @@ prepend + inherited PATH + append
 `features` 是一个不由核心解释具体名称的动态值树，可包含布尔、整数、浮点、字符串、数组和嵌套表：
 
 ```toml
-[config.features.mise]
-enabled = true
-install_policy = "on-demand"
-
-[config.features.devbox]
+[config.features.sample_tool]
 enabled = true
 auto_init = "never"
 ```
 
-`features.<provider-id>.enabled = false` 是 core 当前识别的通用开关：provider 会被跳过并产生 `ProviderDisabled` diagnostic。除这个约定外，`features` 的业务含义由 provider 条件和 profile 自己定义；Rust 核心不会写死 `mise` 或 `devbox` 分支。
+`features.<provider-id>.enabled = false` 是 core 当前识别的通用开关：provider 会被跳过并产生 `ProviderDisabled` diagnostic。除这个约定外，`features` 的业务含义由 provider 条件和 profile 自己定义。
 
 ## 8. Provider 字段概览
 
 ```toml
-[config.providers.mise]
-executable = "/bin/mise"
+[config.providers.workspace-tool]
+executable = "/usr/local/bin/workspace-tool"
 missing = "warn"
 depends_on = []
 sensitivity = "public"
 
-[[config.providers.mise.prepare]]
+[[config.providers.workspace-tool.prepare]]
 argv = ["install"]
 when = "workspace.config-present"
 failure = "warn"
 timeout_ms = 300000
 
-[config.providers.mise.shellenv]
+[config.providers.workspace-tool.shellenv]
 argv = ["env", "-s", "{shell}"]
 format = "shell"
 failure = "error"
@@ -264,13 +260,13 @@ provider 的完整生命周期和输出格式见 [Provider 参考](providers.md)
 ## 9. Inputs：类型化运行时输入
 
 ```toml
-[inputs."DEVBOX_AUTO_INIT"]
-target = "features.devbox.auto_init"
+[inputs."SAMPLE_TOOL_AUTO_INIT"]
+target = "features.sample_tool.auto_init"
 type = "enum"
 values = ["never", "if-missing", "ask"]
 aliases = { "0" = "never", "1" = "if-missing", "true" = "if-missing" }
 runtime = true
-export_as = "DEVBOX_AUTO_INIT"
+export_as = "SAMPLE_TOOL_AUTO_INIT"
 default = "never"
 sensitivity = "public"
 ```
@@ -305,14 +301,14 @@ canonical input name 和 `export_as` 如果同时在进程环境中出现：值�
 `DEVENV_OVERRIDE__` 用双下划线表达配置路径：
 
 ```bash
-DEVENV_OVERRIDE__FEATURES__DEVBOX__AUTO_INIT=if-missing \
+DEVENV_OVERRIDE__FEATURES__SAMPLE_TOOL__AUTO_INIT=if-missing \
   dev-env shell
 ```
 
 它会转换为：
 
 ```text
-features.devbox.auto_init
+features.sample_tool.auto_init
 ```
 
 路径片段只能包含 ASCII 字母、数字和 `_`，转换后统一为小写。目标路径必须在 workspace policy 允许范围内；如果该路径有对应的 typed input，会使用 input parser 校验，否则使用字符串值。未知 input 的行为由 `policy.unknown_input` 决定。
@@ -320,10 +316,10 @@ features.devbox.auto_init
 ## 11. Override 语法
 
 ```toml
-[override."features.devbox.auto_init"]
+[override."features.sample_tool.auto_init"]
 op = "set"
 value = "if-missing"
-reason = "该仓库允许首次进入时初始化 Devbox"
+reason = "该仓库允许首次进入时初始化工作区工具"
 ```
 
 支持的操作：
@@ -368,7 +364,7 @@ DEVENV-E-CONFLICT: environment.variables.CARGO_INCREMENTAL
 
 ```toml
 when = "workspace.config-present && workspace.writable"
-when = "features.devbox.auto_init == 'if-missing'"
+when = "features.sample_tool.auto_init == 'if-missing'"
 when = "!workspace.config-present || context.os == 'linux'"
 ```
 

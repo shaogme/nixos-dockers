@@ -24,7 +24,6 @@ jobs:
           nix_path: nixpkgs=channel:nixos-unstable
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-trusted-public-keys = mise-cache-1:wc5EMEDHcUyzRUTm6EuRKp0hhsJiKB2lfEi3ZOT1ahg=
 
       - name: Install QEMU and SSH host tools
         run: |
@@ -57,11 +56,7 @@ jobs:
             runtime: rootful-docker
           - target: crates
             runtime: rootless-podman
-          - target: mise
-            runtime: rootful-docker
-          - target: npins
-            runtime: rootful-docker
-          - target: rust
+          - target: base
             runtime: rootful-docker
           - target: podman
             runtime: rootful-docker
@@ -77,14 +72,6 @@ jobs:
           nix_path: nixpkgs=channel:nixos-unstable
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-trusted-public-keys = mise-cache-1:wc5EMEDHcUyzRUTm6EuRKp0hhsJiKB2lfEi3ZOT1ahg=
-
-      - name: Setup NixCache for mise
-        if: matrix.target == 'mise'
-        uses: shaogme/nixcache-oci/setup@main
-        with:
-          repo: shaogme/mise-nixcache
-          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install QEMU and SSH host tools
         run: |
@@ -94,8 +81,6 @@ jobs:
       - name: Run ${{ matrix.target }} suite in ${{ matrix.runtime }} guest
         env:
           QEMU_TEST_ARTIFACTS: ${{ runner.temp }}/qemu-artifacts
-          QEMU_TEST_NIXCACHE_PROXY_PORT: ${{ matrix.target == 'mise' && '37515' || '' }}
-          QEMU_TEST_NIXCACHE_PUBLIC_KEY: ${{ matrix.target == 'mise' && 'mise-cache-1:wc5EMEDHcUyzRUTm6EuRKp0hhsJiKB2lfEi3ZOT1ahg=' || '' }}
         run: bash scripts/qemu-test.sh "${{ matrix.target }}" --runtime "${{ matrix.runtime }}"
 
       - name: Upload ${{ matrix.target }} ${{ matrix.runtime }} logs

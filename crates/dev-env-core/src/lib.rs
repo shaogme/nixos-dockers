@@ -2,7 +2,7 @@
 //!
 //! This crate is intentionally the boundary between a resolved, declarative
 //! configuration and a process environment.  It does not load TOML, launch a
-//! shell, or know about a particular provider such as mise or Devbox.  Those
+//! shell, or know about a particular provider. Those
 //! responsibilities stay in the loader, shell, and provider crates.
 
 mod config_tree;

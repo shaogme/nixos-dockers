@@ -1,6 +1,6 @@
 # dev-env Provider 参考
 
-Provider 是环境 DSL 对外部工具的通用适配层。Rust 核心不判断“这是 mise 还是 Devbox”，只执行 profile 声明的 provider id、executable、argv、条件和输出格式。
+Provider 是环境 DSL 对外部工具的通用适配层。Rust 核心把 provider id 当作配置标识，只执行 profile 声明的 executable、argv、条件和输出格式。
 
 ## 1. Provider 配置
 
@@ -64,7 +64,7 @@ core 按 provider dependency order 调用 runner。provider 关闭时（`feature
 每一步可以写：
 
 ```toml
-[[config.providers.mise.prepare]]
+[[config.providers.tool.prepare]]
 argv = ["install"]
 when = "workspace.config-present"
 failure = "error"
@@ -147,7 +147,7 @@ NAME="value"
 unset NAME
 ```
 
-变量名必须符合 POSIX 环境变量格式（首字符为字母或 `_`，后续为字母、数字或 `_`）。值支持受限的单引号、双引号和反斜杠转义；Devbox 使用的行尾分号和单独的 `hash -r` 会被忽略。其他未加引号的空白、命令替换、反引号、分号、管道、重定向、函数和 `&` 都会被拒绝。解析器只把赋值转换成 `ShellEnvEntry`，不会调用 `sh -c` 或 `eval`。
+变量名必须符合 POSIX 环境变量格式（首字符为字母或 `_`，后续为字母、数字或 `_`）。值支持受限的单引号、双引号和反斜杠转义；引号外的分号、未加引号的空白、命令替换、反引号、管道、重定向、函数和 `&` 都会被拒绝。分号在单引号或双引号值中作为普通字符保留。解析器只把赋值转换成 `ShellEnvEntry`，不会调用 `sh -c` 或 `eval`。
 
 ### Dotenv
 
@@ -231,19 +231,13 @@ backend receipt 是当前 generation 的缓存审计信息；生产 client 不�
 
 `warn`/`ignore` 不会吞掉结构化事实；它们返回 diagnostic，CLI 或调用库可以继续输出环境并报告具体 provider、step、退出码、timeout 和截断 stderr。
 
-## 9. 镜像中的实际 provider
+## 9. 镜像 profile
 
-coding-images profile 将外部工具声明成普通 provider：
-
-```text
-coding-images
-├── mise             install + shellenv
-├── devbox-global    global shellenv
-├── devbox-project   detect devbox.json + install + shellenv
-└── devbox-init      条件 init
-```
-
-Rust、QEMU 等派生镜像在 Nix 模块中组合运行时配置，不需要修改 `dev-env` Rust 核心。基础 profile 见 [`modules/core/runtime.nix`](../../modules/core/runtime.nix)，Rust 镜像入口见 [`images/rust/image.nix`](../../images/rust/image.nix)。
+镜像将受信任的 profile 放在 `/etc/dev-env/profiles.d`，通过 `extends` 组合
+基础配置和镜像特有配置。NixOS base 镜像只提供基础 runtime profile；派生镜像
+可以自行声明任意 provider。基础 profile 见
+[`modules/core/runtime.nix`](../../modules/core/runtime.nix)，镜像入口见
+[`images/base/image.nix`](../../images/base/image.nix)。
 
 ## 10. 外部 provider 协议的当前边界
 

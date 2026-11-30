@@ -93,7 +93,7 @@ nix-build --no-out-link "$image_file" -A podman -o "$archive"
 docker load --input "$archive" >/dev/null
 
 echo "==> checking that development runtime files are absent"
-for path in /usr/bin/container-init /usr/bin/dev-env /usr/bin/sshd /usr/bin/mise /root/.cargo; do
+for path in /usr/bin/container-init /usr/bin/dev-env /usr/bin/sshd /usr/bin/nix /usr/bin/rustc /usr/bin/npins /root/.cargo; do
     docker run --rm --entrypoint /bin/sh podman:latest -c "test ! -e '$path'"
 done
 

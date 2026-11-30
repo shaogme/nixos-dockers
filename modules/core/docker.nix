@@ -43,9 +43,9 @@ in
 {
   options.docker = {
     role = lib.mkOption {
-      type = lib.types.enum [ "disabled" "runtime" "builder" "engine" ];
+      type = lib.types.enum [ "disabled" "runtime" "engine" ];
       default = "disabled";
-      description = "Image role used to select runtime, builder, or Podman engine defaults.";
+      description = "Image role used to select runtime or Podman engine defaults.";
     };
 
     includeNixDB = lib.mkOption {

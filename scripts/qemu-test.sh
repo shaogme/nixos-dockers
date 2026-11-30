@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 usage() {
-    echo "usage: $0 workspace | crates --runtime rootful-docker|rootless-podman | <image-target> | podman --runtime ... | nixos-reaper" >&2
+    echo "usage: $0 workspace | crates --runtime rootful-docker|rootless-podman | base | podman --runtime rootful-docker|rootless-podman | nixos-reaper" >&2
 }
 
 if [[ $# -lt 1 ]]; then
@@ -60,7 +60,7 @@ if [[ "$target" == nixos-reaper ]]; then
     [[ $# == 0 && "$runtime" == rootful-docker ]] || { usage; exit 2; }
     mkdir -p "$artifact_root"
     log_file="$artifact_root/nixos-reaper.log"
-    pin_dir="$root_dir/images/rust/npins"
+    pin_dir="$root_dir/images/base/npins"
     nixpkgs_path="$(resolve_pinned_nixpkgs "$pin_dir")"
     export NIX_PATH="nixpkgs=$nixpkgs_path"
     set +e
@@ -91,10 +91,10 @@ case "$target" in
         esac
         dispatcher_args=(crates)
         ;;
-    mise|npins|rust)
+    base)
         [[ $# == 0 && "$runtime" == rootful-docker ]] || { usage; exit 2; }
         vm_kind=rootful-docker
-        dispatcher_args=(docker "$target")
+        dispatcher_args=(docker base)
         ;;
     podman)
         [[ $# == 0 ]] || { usage; exit 2; }
@@ -115,9 +115,9 @@ case "$runtime" in
     *) usage; exit 2 ;;
 esac
 
-pin_dir="$root_dir/images/rust/npins"
-if [[ "$target" == mise || "$target" == npins || "$target" == rust || "$target" == podman ]]; then
-    pin_dir="$root_dir/images/$target/npins"
+pin_dir="$root_dir/images/base/npins"
+if [[ "$target" == podman ]]; then
+    pin_dir="$root_dir/images/podman/npins"
 fi
 nixpkgs_path="$(resolve_pinned_nixpkgs "$pin_dir")"
 export NIX_PATH="nixpkgs=$nixpkgs_path"
@@ -136,8 +136,6 @@ image_path=""
 vm_runner=""
 ssh_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
 qemu_pid=""
-nixcache_relay_pid=""
-nixcache_relay_port=""
 
 ssh_guest() {
     ssh -q \
@@ -180,10 +178,6 @@ cleanup() {
         kill "$qemu_pid" 2>/dev/null || true
         wait "$qemu_pid" 2>/dev/null || true
     fi
-    if [[ -n "$nixcache_relay_pid" ]] && kill -0 "$nixcache_relay_pid" 2>/dev/null; then
-        kill "$nixcache_relay_pid" 2>/dev/null || true
-        wait "$nixcache_relay_pid" 2>/dev/null || true
-    fi
     rm -f -- "$disk" "$image_link" "$vm_link" "$run_dir/toplevel" "$known_hosts"
     rm -f -- "$ssh_key" "$ssh_key.pub"
     rm -f -- "$share_dir/ssh.pub"
@@ -195,96 +189,6 @@ trap cleanup EXIT
 ssh-keygen -q -t ed25519 -N "" -f "$ssh_key"
 cp -- "$ssh_key.pub" "$share_dir/ssh.pub"
 chmod 0444 "$share_dir/ssh.pub"
-
-if [[ "$target" == mise ]]; then
-    nixcache_proxy_port="${QEMU_TEST_NIXCACHE_PROXY_PORT:-}"
-    nixcache_public_key="${QEMU_TEST_NIXCACHE_PUBLIC_KEY:-}"
-    [[ "$nixcache_proxy_port" =~ ^[0-9]+$ ]] || {
-        echo "mise tests require QEMU_TEST_NIXCACHE_PROXY_PORT for the host NixCache proxy" >&2
-        exit 2
-    }
-    [[ -n "$nixcache_public_key" ]] || {
-        echo "mise tests require QEMU_TEST_NIXCACHE_PUBLIC_KEY" >&2
-        exit 2
-    }
-    python3 - "$nixcache_proxy_port" <<'PY'
-import http.client
-import sys
-
-connection = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5)
-connection.request("GET", "/nix-cache-info")
-response = connection.getresponse()
-if response.status != 200 or b"StoreDir: /nix/store" not in response.read():
-    raise SystemExit("host NixCache proxy did not return a valid /nix-cache-info response")
-PY
-    nixcache_relay_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 0)); print(s.getsockname()[1]); s.close()')"
-    python3 - "$nixcache_relay_port" "$nixcache_proxy_port" >"$run_dir/nixcache-relay.log" 2>&1 <<'PY' &
-import socket
-import socketserver
-import sys
-import threading
-
-relay_port = int(sys.argv[1])
-proxy_port = int(sys.argv[2])
-
-
-class Handler(socketserver.BaseRequestHandler):
-    def handle(self):
-        try:
-            upstream = socket.create_connection(("127.0.0.1", proxy_port), timeout=10)
-        except OSError:
-            return
-
-        def forward(source, destination):
-            try:
-                while True:
-                    data = source.recv(65536)
-                    if not data:
-                        break
-                    destination.sendall(data)
-            except OSError:
-                pass
-            try:
-                destination.shutdown(socket.SHUT_WR)
-            except OSError:
-                pass
-
-        client_to_proxy = threading.Thread(target=forward, args=(self.request, upstream))
-        proxy_to_client = threading.Thread(target=forward, args=(upstream, self.request))
-        client_to_proxy.start()
-        proxy_to_client.start()
-        client_to_proxy.join()
-        proxy_to_client.join()
-        upstream.close()
-
-
-class Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-
-with Server(("0.0.0.0", relay_port), Handler) as server:
-    server.serve_forever()
-PY
-    nixcache_relay_pid=$!
-    for attempt in $(seq 1 30); do
-        if python3 - "$nixcache_relay_port" 2>/dev/null <<'PY'
-import socket
-import sys
-
-with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1):
-    pass
-PY
-        then
-            break
-        fi
-        if [[ "$attempt" == 30 ]] || ! kill -0 "$nixcache_relay_pid" 2>/dev/null; then
-            echo "failed to start the host-to-guest NixCache relay" >&2
-            exit 1
-        fi
-        sleep 1
-    done
-fi
 
 vm_nix="$root_dir/tests/vms/$vm_kind.nix"
 echo "==> evaluating and building $vm_kind system"
@@ -365,17 +269,6 @@ else
         NIXOS_DOCKERS_GUEST_RUNTIME=rootful-docker
         NIX_PATH=nixpkgs=/etc/nixpkgs
     )
-    if [[ "$target" == mise ]]; then
-        mise_cache_url="http://10.0.2.2:$nixcache_relay_port"
-        mise_cache_config="extra-substituters = $mise_cache_url
-extra-trusted-substituters = $mise_cache_url
-extra-trusted-public-keys = $nixcache_public_key"
-        guest_env+=(
-            "NIX_CONFIG=$mise_cache_config"
-            "NIXOS_DOCKERS_MISE_CACHE_URL=$mise_cache_url"
-            "NIXOS_DOCKERS_MISE_CACHE_PUBLIC_KEY=$nixcache_public_key"
-        )
-    fi
     ssh_guest_shell env "${guest_env[@]}" \
         bash /workspace/nixos-dockers/scripts/guest-test.sh \
         "${dispatcher_args[@]}" 2>&1 | tee "$guest_log"

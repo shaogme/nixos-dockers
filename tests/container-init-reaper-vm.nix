@@ -1,6 +1,6 @@
 let
   system = builtins.currentSystem;
-  sources = import ../images/rust/npins;
+  sources = import ../images/base/npins;
   pkgs = import sources.nixpkgs { inherit system; };
   containerInit = pkgs.rustPlatform.buildRustPackage {
     pname = "container-init";

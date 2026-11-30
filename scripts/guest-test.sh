@@ -79,41 +79,13 @@ run_docker_target() {
     local target="$1"
     require_rootful_docker
     case "$target" in
-        mise)
-            require_mise_cache
-            bash images/mise/tests/docker.sh
-            ;;
-        npins) bash images/npins/tests/docker.sh ;;
-        rust) bash images/rust/tests/docker.sh ;;
+        base) bash tests/docker-image.sh base ;;
         podman) bash images/podman/tests/docker.sh ;;
         *)
             echo "unsupported image target: $target" >&2
             exit 2
             ;;
     esac
-}
-
-require_mise_cache() {
-    local cache_url="${NIXOS_DOCKERS_MISE_CACHE_URL:-}"
-    local public_key="${NIXOS_DOCKERS_MISE_CACHE_PUBLIC_KEY:-}"
-    [[ "$cache_url" =~ ^http://10\.0\.2\.2:[0-9]+$ ]] || {
-        echo "mise image tests require the forwarded NixCache proxy" >&2
-        exit 2
-    }
-    [[ -n "$public_key" && "${NIX_CONFIG:-}" == *"extra-substituters = $cache_url"* && "${NIX_CONFIG:-}" == *"extra-trusted-public-keys = $public_key"* ]] || {
-        echo "mise image tests require NixCache as a trusted Nix substituter" >&2
-        exit 2
-    }
-
-    echo "==> requiring the mise package from NixCache (local builds disabled)"
-    nix-build --no-out-link --option max-jobs 0 -E '
-      let
-        sources = import ./images/mise/npins;
-        system = builtins.currentSystem;
-        pkgs = import sources.nixpkgs { inherit system; config.allowUnfree = true; };
-        miseRepo = import sources.mise-nixcache { inherit pkgs; };
-      in miseRepo.mise
-    '
 }
 
 run_crate_docker_suite() {

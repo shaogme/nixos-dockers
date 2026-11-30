@@ -212,7 +212,7 @@ dev-env print --format shell --shell bash
 ```bash
 dev-env explain
 dev-env explain environment.variables.PATH
-dev-env explain --json features.devbox.auto_init
+dev-env explain --json features.sample_tool.auto_init
 ```
 
 报告包含：profile id、profile chain、workspace、cwd、merge policy、config fingerprint、可选路径值和 provenance。指定路径不存在时失败。敏感路径值显示 `<redacted>`；当前实现的 explain 以最终成功配置为主，不会启动 provider，也不会列出所有被拒绝的候选 input。

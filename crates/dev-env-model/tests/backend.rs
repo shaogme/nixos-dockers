@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 fn backend_v5_request_round_trips_and_rejects_invalid_context() {
     let context = RequestContext::new("request-1", RequestMode::Exec, "/workspace", "bash")
         .with_identity(IdentityRequest::Peer)
-        .with_runtime_input("DEVBOX_AUTO_INIT", "never")
+        .with_runtime_input("SAMPLE_TOOL_AUTO_INIT", "never")
         .with_ambient_environment(BTreeMap::from([("PATH".to_owned(), "/usr/bin".to_owned())]));
     let original = BackendRequestMessage::new("request-1", BackendRequest::Prepare { context });
     let encoded = original.encode().unwrap();
@@ -83,7 +83,7 @@ fn materialization_key_digest_is_stable_and_context_sensitive() {
     .with_config_fingerprint([7; 32])
     .with_runtime_inputs(BTreeMap::from([("MODE".to_owned(), "dev".to_owned())]))
     .with_ambient_environment(BTreeMap::from([("PATH".to_owned(), "/bin".to_owned())]))
-    .with_provider_detect_fingerprints(BTreeMap::from([("devbox".to_owned(), [9; 32])]))
+    .with_provider_detect_fingerprints(BTreeMap::from([("workspace-tool".to_owned(), [9; 32])]))
     .build()
     .unwrap();
     assert_eq!(key.fingerprint().unwrap(), key.digest().unwrap());
@@ -98,7 +98,7 @@ fn materialization_key_digest_is_stable_and_context_sensitive() {
     .with_config_fingerprint([7; 32])
     .with_runtime_inputs(BTreeMap::from([("MODE".to_owned(), "dev".to_owned())]))
     .with_ambient_environment(BTreeMap::from([("PATH".to_owned(), "/bin".to_owned())]))
-    .with_provider_detect_fingerprints(BTreeMap::from([("devbox".to_owned(), [9; 32])]))
+    .with_provider_detect_fingerprints(BTreeMap::from([("workspace-tool".to_owned(), [9; 32])]))
     .build()
     .unwrap();
     assert_eq!(
@@ -116,7 +116,7 @@ fn materialization_key_digest_is_stable_and_context_sensitive() {
     .with_config_fingerprint([7; 32])
     .with_runtime_inputs(BTreeMap::from([("MODE".to_owned(), "prod".to_owned())]))
     .with_ambient_environment(BTreeMap::from([("PATH".to_owned(), "/bin".to_owned())]))
-    .with_provider_detect_fingerprints(BTreeMap::from([("devbox".to_owned(), [9; 32])]))
+    .with_provider_detect_fingerprints(BTreeMap::from([("workspace-tool".to_owned(), [9; 32])]))
     .build()
     .unwrap();
     assert_ne!(key.fingerprint().unwrap(), changed.fingerprint().unwrap());

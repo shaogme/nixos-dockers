@@ -24,12 +24,14 @@ fn shell(command: &str) -> ShellConfig {
 fn provider(depends_on: Vec<String>) -> ProviderConfig {
     ProviderConfig::new(
         "fake-provider",
-        vec!["devbox.json".to_owned()],
+        vec!["workspace-tool.json".to_owned()],
         MissingProviderPolicy::Ignore,
         depends_on,
         vec![PrepareStep::new(
             vec!["install".to_owned()],
-            Some("workspace.config-present && features.devbox.auto_init != 'never'".to_owned()),
+            Some(
+                "workspace.config-present && features.sample_tool.auto_init != 'never'".to_owned(),
+            ),
             FailurePolicy::Warn,
             Some(1_000),
             Sensitivity::Public,
@@ -68,7 +70,7 @@ fn resolved_config() -> ResolvedConfig {
     .with_shells(shells)
     .with_providers(providers)
     .with_features(ValueTree::Map(BTreeMap::from([(
-        "devbox".to_owned(),
+        "workspace-tool".to_owned(),
         ValueTree::Map(BTreeMap::from([(
             "auto_init".to_owned(),
             ValueTree::String("never".to_owned()),
@@ -85,7 +87,7 @@ extends = ["nixos-docker"]
 
 [policy]
 merge = "strict"
-workspace_can_override = ["features.devbox.auto_init", "environment.variables.*", "shell.default"]
+workspace_can_override = ["features.sample_tool.auto_init", "environment.variables.*", "shell.default"]
 unknown_input = "error"
 untrusted_workspace = "prompt"
 
@@ -111,31 +113,31 @@ configured_value_precedence = "locked"
 XDG_DATA_HOME = "/data"
 
 [config.environment.path]
-prepend = ["/usr/local/share/mise/shims"]
+prepend = ["/opt/workspace-tool/shims"]
 append = ["/usr/local/bin"]
 
-[config.features.devbox]
+[config.features.sample_tool]
 enabled = true
 auto_init = "never"
 
-[config.providers.devbox]
-executable = "devbox"
-detect_files = ["devbox.json"]
+[config.providers.workspace-tool]
+executable = "workspace-tool"
+detect_files = ["workspace-tool.json"]
 missing = "ignore"
 shellenv = { argv = ["shellenv", "--init-hook"], format = "shell", failure = "warn" }
 
-[[config.providers.devbox.prepare]]
+[[config.providers.workspace-tool.prepare]]
 argv = ["install"]
 when = "workspace.config-present"
 failure = "warn"
 
-[inputs.DEVBOX_AUTO_INIT]
-target = "features.devbox.auto_init"
+[inputs.SAMPLE_TOOL_AUTO_INIT]
+target = "features.sample_tool.auto_init"
 type = "enum"
 values = ["never", "if-missing", "ask"]
 aliases = { "0" = "never", "1" = "if-missing", "true" = "if-missing" }
 runtime = true
-export_as = "DEVBOX_AUTO_INIT"
+export_as = "SAMPLE_TOOL_AUTO_INIT"
 "#;
     let document: ProfileDocument = from_str(source).expect("schema sample should parse");
     document.validate().expect("schema sample should validate");
@@ -145,7 +147,7 @@ export_as = "DEVBOX_AUTO_INIT"
         "bash"
     );
     assert_eq!(
-        document.inputs()["DEVBOX_AUTO_INIT"].values()[1],
+        document.inputs()["SAMPLE_TOOL_AUTO_INIT"].values()[1],
         "if-missing"
     );
 }
@@ -225,8 +227,8 @@ fn resolved_config_validates_shells_and_orders_provider_dependencies() {
 }
 
 #[test]
-fn typed_inputs_apply_aliases_without_special_casing_devbox() {
-    let input = InputSpec::new("features.devbox.auto_init", InputType::Enum)
+fn typed_inputs_apply_aliases_without_special_casing_a_provider() {
+    let input = InputSpec::new("features.sample_tool.auto_init", InputType::Enum)
         .with_values(vec![
             "never".to_owned(),
             "if-missing".to_owned(),
@@ -238,9 +240,9 @@ fn typed_inputs_apply_aliases_without_special_casing_devbox() {
             ("true".to_owned(), "if-missing".to_owned()),
         ]))
         .with_runtime(true)
-        .with_export_as("DEVBOX_AUTO_INIT")
+        .with_export_as("SAMPLE_TOOL_AUTO_INIT")
         .with_default(InputValue::String("never".to_owned()));
-    input.validate("DEVBOX_AUTO_INIT").unwrap();
+    input.validate("SAMPLE_TOOL_AUTO_INIT").unwrap();
     assert_eq!(
         input.parse_runtime_value("1").unwrap().as_str(),
         Some("if-missing")
@@ -296,12 +298,14 @@ fn path_and_path_operations_are_safe_and_deterministic() {
 #[test]
 fn restricted_condition_and_shellenv_parsers_never_execute_shell_syntax() {
     assert_eq!(
-        Condition::parse("workspace.config-present && features.devbox.auto_init != 'never'")
+        Condition::parse("workspace.config-present && features.sample_tool.auto_init != 'never'")
             .unwrap(),
         Condition::And(vec![
             Condition::Reference("workspace.config-present".to_owned()),
             Condition::NotEqual(
-                dev_env_model::ConditionValue::Reference("features.devbox.auto_init".to_owned()),
+                dev_env_model::ConditionValue::Reference(
+                    "features.sample_tool.auto_init".to_owned()
+                ),
                 dev_env_model::ConditionValue::Literal("never".to_owned()),
             ),
         ])
@@ -326,23 +330,20 @@ fn restricted_condition_and_shellenv_parsers_never_execute_shell_syntax() {
         ]
     );
     assert_eq!(
-        ShellEnvEntry::parse(
-            "export AR=\"ar\";\nDEVBOX_NIX_ENV_PATH_abcdef='/opt/bin';\nhash -r\n",
-        )
-        .unwrap(),
+        ShellEnvEntry::parse("export AR=\"ar\"\nSAMPLE_TOOL_PATH='/opt/bin'\n",).unwrap(),
         vec![
             ShellEnvEntry::Set {
                 name: "AR".to_owned(),
                 value: "ar".to_owned(),
             },
             ShellEnvEntry::Set {
-                name: "DEVBOX_NIX_ENV_PATH_abcdef".to_owned(),
+                name: "SAMPLE_TOOL_PATH".to_owned(),
                 value: "/opt/bin".to_owned(),
             },
         ]
     );
     assert_eq!(
-        ShellEnvEntry::parse("export BUILD_PHASE=\"line one;\nline two\";\n").unwrap(),
+        ShellEnvEntry::parse("export BUILD_PHASE=\"line one;\nline two\"\n").unwrap(),
         vec![ShellEnvEntry::Set {
             name: "BUILD_PHASE".to_owned(),
             value: "line one;\nline two".to_owned(),
@@ -351,6 +352,9 @@ fn restricted_condition_and_shellenv_parsers_never_execute_shell_syntax() {
     for output in [
         "export FOO=$(touch /tmp/pwned)",
         "FOO=ok; touch /tmp/pwned",
+        "FOO=ok;",
+        "unset OLD;",
+        "hash -r",
         "FOO=`id`",
         "function evil() { true; }",
     ] {
@@ -449,12 +453,12 @@ fn conditional_environment_variables_validate_conditions_and_names() {
 fn explicit_overrides_and_trust_policy_are_validated_without_string_errors() {
     let valid = OverrideSpec::new(OverrideOperation::Set, "repository policy")
         .with_value(ValueTree::String("if-missing".to_owned()));
-    valid.validate("features.devbox.auto_init").unwrap();
+    valid.validate("features.sample_tool.auto_init").unwrap();
 
     let missing_reason = OverrideSpec::new(OverrideOperation::Set, "")
         .with_value(ValueTree::String("if-missing".to_owned()));
     assert!(matches!(
-        missing_reason.validate("features.devbox.auto_init"),
+        missing_reason.validate("features.sample_tool.auto_init"),
         Err(ModelError::InvalidOverride { .. })
     ));
 

@@ -16,10 +16,9 @@ POSIX 基础设施操作，然后把当前进程交给 profile 指定的 runtime
 
 它不执行 shell 脚本，不运行 provider，也不负责开发环境变量的物化。环境 DSL 与 Bootstrap DSL 可以存在于同一个 profile，但由不同程序分别读取。
 
-Compose 注入的开发环境变量会随进程环境保留到 handoff runtime；例如
-`CARGO_INCREMENTAL`、`SCCACHE_DIR` 和 `SCCACHE_DISABLE` 的解析属于 handoff
-后的 runtime environment DSL。`container-init` 不解析这些变量，也不会因为
-`SCCACHE_DISABLE=1` 修改 `RUSTC_WRAPPER`。
+Compose 注入的环境变量会随进程环境保留到 handoff runtime。运行时环境 DSL
+可以按 profile 声明的规则解释其中的变量；`container-init` 不解析环境 DSL，
+也不包含特定工具的环境处理逻辑。
 
 > 本 README 以当前 `container-init` 源码为准。身份 namespace 映射、挂载证据和 root service handoff 的实现约定见仓库顶层设计文档及[实现状态与边界](#实现状态与边界)。
 

@@ -4,7 +4,7 @@
     enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Enable base development tools and runtime libraries for VS Code Remote.";
+      description = "Enable the shared NixOS container runtime packages and compatibility libraries.";
     };
   };
 
@@ -13,68 +13,35 @@
       glibc
       stdenv.cc.cc.lib
       zlib
-      pkg-config
       openssl
       icu
       libsecret
       util-linux
       libxml2
       libuv
-      curl
       acl
     ];
 
     environment.systemPackages = with pkgs; [
-      # Core Tools & Build Essentials
+      # Container runtime and shell essentials
       bashInteractive
-      gcc
-      glibc.bin # Contains ldd, required for version checks
       coreutils
       findutils
-      file
       gnugrep
       gnused
       gawk
       gnutar
       gzip
-      wget
       which
       xz
       cacert
-      less
       diffutils
-
-      # Modern CLI & Productivity Utilities
-      ripgrep
-      fd
-      jq
-      zip
-      unzip
-      p7zip
-      zstd
-
-      # Advanced Productivity Utilities
-      (perl.withPackages (p: with p; [ JSON ]))
-      ruby
-      rsync
-
-      # Network, Git & System Diagnostics
-      curl
-      iproute2
-      iputils
-      dnsutils
       procps
-      strace
-      lsof
-      vim
-      nano
-      ncurses
+      util-linux
 
-      # Nix Ecosystem Utilities
+      # Nix and FHS compatibility for IDE servers and unpatched binaries
       nix
       nix-ld
-      direnv
-      nix-direnv
     ] ++ lib.optionals config.services.openssh.enable [
       openssh
     ];

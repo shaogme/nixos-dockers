@@ -359,6 +359,7 @@ SSH capability 只提供受信任的 keygen 可执行文件；action 自己声�
 在容器内嵌套运行 Podman / Docker / crun 等容器引擎时，cgroup v2 规范禁止存在内部进程的层级开启子树控制器（"no internal processes" 规则）。若容器内 PID 1 或当前进程位于根 cgroup，向根节点的 `cgroup.subtree_control` 写入会报错 `EBUSY`；而子层级（如 `/libpod_parent/...`）试图启用控制器时则会报错 `ENOENT: write cgroup.subtree_control: no such file or directory`。
 
 此外，在不同的容器运行环境（特权非只读 vs 非特权只读）下，cgroup 挂载点的读写状态存在差异：
+
 - **非只读环境（特权/读写环境）**：容器拥有宿主赋权的 `CAP_SYS_ADMIN` 或 `/sys/fs/cgroup` 挂载为可写（`rw`），可以直接就地操作。
 - **只读环境（只读/非特权环境）**：在以 `--read-only` 启动的容器，或外部容器引擎（Docker / containerd）默认以非特权模式运行容器时，宿主会为 `/sys/fs/cgroup` 施加 `MS_RDONLY` 只读保护。若直接向其写入会遭遇 `Read-only file system (os error 30)` 错误。
 
@@ -406,6 +407,7 @@ subgroup_controller_values = {
 `cgroup.subtree_control`。
 
 字段说明：
+
 - `mount_mode`（别名 `mode`）：可选。初始化挂载模式，默认 `"default"`：
   - `"default"`（**默认模式**）：就地初始化。直接在目标路径（`path`，默认 `/sys/fs/cgroup`）执行子组创建、进程排空与控制器委托。适用于目标路径自身可写的非只读环境（如特权容器）。
   - `"bind_mount"`（**挂载覆挂重定向模式**）：在独立可写虚拟内存文件系统（`shadow_path`，默认 `/run/cgroup`）上挂载私有 cgroup2 树并完成子组初始化与控制器委托，随后通过 `mount --bind` 覆挂重定向至目标 `path`（默认 `/sys/fs/cgroup`）。该模式专为只读环境（如 Docker `--read-only` 或受限 `ro` cgroup2 挂载）设计，无需依赖宿主特权即可使 `/sys/fs/cgroup` 变为可写层级，向下游 OCI 运行时无缝提供标准 cgroup 树。
@@ -418,6 +420,7 @@ subgroup_controller_values = {
 - `run_as`：必须为 `"root"`，且仅能来自受信任 profile。
 
 执行逻辑：
+
 1. **模式判定与准备**：
    - 若 `mount_mode = "default"`：基准工作目录为 `path`（默认 `/sys/fs/cgroup`）。校验该路径存在且包含 `cgroup.controllers`。
    - 若 `mount_mode = "bind_mount"`：基准工作目录为 `shadow_path`（默认 `/run/cgroup`）。若尚未挂载，则在当前私有命名空间（User + Mount + Cgroup Namespace）中挂载 `cgroup2` 文件系统至 `shadow_path`。
@@ -478,7 +481,7 @@ when = "!false"
 | `feature:path` | runtime feature 集合包含该路径 |
 | `left == right` / `left != right` | 字符串、布尔或结构化引用比较 |
 | `!condition` | 取反 |
-| `a && b` / `a || b` | 与/或；支持括号 |
+| `a && b` / `a \| \| b` | 与/或；支持括号 |
 
 比较值可以是 `true`、`false`、纯数字、单/双引号字符串或受支持的引用。条件由 Rust parser 求值，不经过 shell。
 

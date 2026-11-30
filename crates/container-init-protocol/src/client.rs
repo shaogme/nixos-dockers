@@ -313,7 +313,7 @@ mod tests {
                 Path::new("/workspace"),
                 BTreeMap::from([
                     ("HOST_UID".to_owned(), "1000".to_owned()),
-                    ("DEVBOX_AUTO_INIT".to_owned(), "1".to_owned()),
+                    ("SAMPLE_TOOL_AUTO_INIT".to_owned(), "1".to_owned()),
                 ]),
                 BTreeMap::from([
                     ("HOME".to_owned(), "/home/dev".to_owned()),

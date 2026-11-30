@@ -160,13 +160,7 @@ impl ShellEnvEntry {
         if statement.is_empty() {
             return Ok(None);
         }
-        // Devbox emits this harmless cache refresh after its assignments. It
-        // changes shell state but does not contribute an environment delta.
-        if statement == "hash -r" {
-            return Ok(None);
-        }
         if let Some(name) = statement.strip_prefix("unset ") {
-            let name = name.strip_suffix(';').unwrap_or(name);
             if name.is_empty() || name.chars().any(char::is_whitespace) || !name.is_posix_env_name()
             {
                 return Err(ShellEnvParseError::InvalidName {
@@ -296,7 +290,6 @@ fn parse_value(raw: &str) -> Result<String, ShellEnvParseError> {
                     output.push(escaped);
                 }
                 '$' if chars.peek() == Some(&'(') => return Err(ShellEnvParseError::ShellSyntax),
-                ';' if chars.peek().is_none() => break,
                 '`' | ';' | '|' | '&' | '>' | '<' => return Err(ShellEnvParseError::ShellSyntax),
                 character if character.is_whitespace() => {
                     return Err(ShellEnvParseError::ShellSyntax)

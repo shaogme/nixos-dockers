@@ -382,11 +382,11 @@ fn declared_runtime_inputs_are_typed_before_the_environment_is_materialized() {
     let mut profile = fs::read_to_string(&profile_path).unwrap();
     profile.push_str(
         r#"
-[config.features.devbox]
+[config.features.sample_tool]
 auto_init = "never"
 
-[inputs.DEVBOX_AUTO_INIT]
-target = "features.devbox.auto_init"
+[inputs.SAMPLE_TOOL_AUTO_INIT]
+target = "features.sample_tool.auto_init"
 type = "enum"
 values = ["never", "if-missing", "ask"]
 aliases = { "1" = "if-missing" }
@@ -396,8 +396,8 @@ runtime = true
     fs::write(profile_path, profile).unwrap();
     let mut command = fixture.command();
     command.arg("--offline");
-    command.env("DEVBOX_AUTO_INIT", "1");
-    command.args(["explain", "--json", "features.devbox.auto_init"]);
+    command.env("SAMPLE_TOOL_AUTO_INIT", "1");
+    command.args(["explain", "--json", "features.sample_tool.auto_init"]);
     let output = command.output().unwrap();
     assert!(
         output.status.success(),
@@ -407,7 +407,7 @@ runtime = true
     let value: JsonValue = from_slice(&output.stdout).unwrap();
     assert_eq!(value["value"], "if-missing");
     assert_eq!(
-        value["provenance"]["features.devbox.auto_init"]["origins"][1]["source"]["kind"],
+        value["provenance"]["features.sample_tool.auto_init"]["origins"][1]["source"]["kind"],
         "environment"
     );
 }

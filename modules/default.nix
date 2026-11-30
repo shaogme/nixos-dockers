@@ -11,9 +11,6 @@ let
     ./core/environment.nix
     ./core/runtime.nix
     ./profiles/base.nix
-    ./profiles/rust.nix
-    ./profiles/npins.nix
-    ./profiles/mise.nix
     ./profiles/podman.nix
   ];
 
@@ -41,43 +38,6 @@ let
       ] ++ modules;
     }).config.docker.build;
 
-  buildVscodeImage = { modules ? [ ], specialArgs ? { } }:
-    (evalContainer {
-      inherit specialArgs;
-      modules = [
-        {
-          docker.role = "runtime";
-          docker.includeNixDB = true;
-          docker.environmentPath = "/nix/var/nix/profiles/default/bin:/bin:/usr/bin:/usr/local/bin";
-          docker.entrypoint = [ "/usr/bin/container-init" "run" "--" ];
-          runtime.enable = true;
-          profiles.base.enable = true;
-          system.enable = true;
-          environment.enable = true;
-          services.openssh.enable = lib.mkDefault true;
-        }
-      ] ++ modules;
-    }).config.docker.build;
-
-  buildBuilderImage = { name, modules ? [ ], specialArgs ? { } }:
-    (evalContainer {
-      inherit specialArgs;
-      modules = [
-        {
-          docker.name = lib.mkDefault "${name}-builder";
-          docker.role = "builder";
-          docker.includeNixDB = true;
-          docker.environmentPath = "/nix/var/nix/profiles/default/bin:/bin:/usr/bin:/usr/local/bin";
-          docker.entrypoint = [ ];
-          profiles.base.enable = true;
-          system.enable = true;
-          environment.enable = true;
-          runtime.enable = false;
-          services.openssh.enable = false;
-        }
-      ] ++ modules;
-    }).config.docker.build;
-
   buildEngineImage = { name ? "podman", modules ? [ ], specialArgs ? { } }:
     (evalContainer {
       inherit specialArgs;
@@ -98,29 +58,7 @@ let
       ] ++ modules;
     }).config.docker.build;
 
-  buildImages = { name, modules ? [ ], specialArgs ? { } }: {
-    ${name} = buildImage {
-      inherit specialArgs;
-      modules = [
-        {
-          docker.name = lib.mkDefault name;
-        }
-      ] ++ modules;
-    };
-    "vscode-${name}" = buildVscodeImage {
-      inherit specialArgs;
-      modules = [
-        {
-          docker.name = lib.mkDefault "vscode-${name}";
-        }
-      ] ++ modules;
-    };
-    "${name}-builder" = buildBuilderImage {
-      inherit name specialArgs;
-      modules = modules;
-    };
-  };
 in
 {
-  inherit coreModules evalContainer buildImage buildVscodeImage buildBuilderImage buildEngineImage buildImages;
+  inherit coreModules evalContainer buildImage buildEngineImage;
 }

@@ -46,16 +46,16 @@ append = ["/usr/local/bin"]
 [config.features]
 base = true
 
-[config.features.devbox]
+[config.features.sample_tool]
 auto_init = "never"
 
-[inputs.DEVBOX_AUTO_INIT]
-target = "features.devbox.auto_init"
+[inputs.SAMPLE_TOOL_AUTO_INIT]
+target = "features.sample_tool.auto_init"
 type = "enum"
 values = ["never", "if-missing", "ask"]
 aliases = { "0" = "never", "1" = "if-missing", "true" = "if-missing" }
 runtime = true
-export_as = "DEVBOX_AUTO_INIT"
+export_as = "SAMPLE_TOOL_AUTO_INIT"
 default = "never"
 "#;
 
@@ -99,7 +99,7 @@ extends = ["base"]
 [config.environment.variables]
 DERIVED_VALUE = "derived"
 
-[config.features.devbox]
+[config.features.sample_tool]
 auto_init = "never"
 "#,
         )
@@ -366,17 +366,20 @@ fn runtime_inputs_are_typed_and_aliases_are_generic() {
     let loaded = loader
         .load_with_runtime(
             "base",
-            BTreeMap::from([(String::from("DEVBOX_AUTO_INIT"), String::from("1"))]),
+            BTreeMap::from([(String::from("SAMPLE_TOOL_AUTO_INIT"), String::from("1"))]),
         )
         .unwrap();
     assert_eq!(
-        map_value(map_value(loaded.config().features(), "devbox"), "auto_init"),
+        map_value(
+            map_value(loaded.config().features(), "sample_tool"),
+            "auto_init"
+        ),
         &ValueTree::String("if-missing".to_owned())
     );
 
     let invalid = loader.load_with_runtime(
         "base",
-        BTreeMap::from([(String::from("DEVBOX_AUTO_INIT"), String::from("bad"))]),
+        BTreeMap::from([(String::from("SAMPLE_TOOL_AUTO_INIT"), String::from("bad"))]),
     );
     assert!(matches!(
         invalid,
@@ -498,7 +501,7 @@ reason = "workspace policy"
         .load_with_overlays_runtime_and_cli(
             "base",
             [&overlay],
-            [("DEVBOX_AUTO_INIT", "1")],
+            [("SAMPLE_TOOL_AUTO_INIT", "1")],
             [patch],
         )
         .unwrap();
@@ -507,7 +510,10 @@ reason = "workspace policy"
         "cli"
     );
     assert_eq!(
-        map_value(map_value(loaded.config().features(), "devbox"), "auto_init"),
+        map_value(
+            map_value(loaded.config().features(), "sample_tool"),
+            "auto_init"
+        ),
         &ValueTree::String("if-missing".to_owned())
     );
 }

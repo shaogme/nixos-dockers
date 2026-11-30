@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       role:
-        description: Image role (runtime, builder, or engine)
+        description: Image role (runtime or engine)
         required: false
         default: runtime
         type: string
@@ -37,14 +37,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-trusted-public-keys = mise-cache-1:wc5EMEDHcUyzRUTm6EuRKp0hhsJiKB2lfEi3ZOT1ahg=
-
-      - name: Setup NixCache for mise
-        if: inputs.role != 'engine' && contains(inputs.name, 'mise')
-        uses: shaogme/nixcache-oci/setup@main
-        with:
-          repo: shaogme/mise-nixcache
-          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build AMD64 Docker image with Nix
         run: |
@@ -71,14 +63,6 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-            extra-trusted-public-keys = mise-cache-1:wc5EMEDHcUyzRUTm6EuRKp0hhsJiKB2lfEi3ZOT1ahg=
-
-      - name: Setup NixCache for mise
-        if: inputs.role != 'engine' && contains(inputs.name, 'mise')
-        uses: shaogme/nixcache-oci/setup@main
-        with:
-          repo: shaogme/mise-nixcache
-          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build ARM64 Docker image with Nix
         run: |

@@ -66,21 +66,9 @@ Compose 中的任意变量意外改变镜像行为。
 GID 1000。Compose 未设置 `HOST_UID` 时会使用已验证的 workspace 挂载属主；需要显式
 映射时请传入当前宿主机的实际值，例如 `HOST_UID=$(id -u):$(id -g)`。
 
-Rust 镜像使用这一机制配置 Cargo 和 sccache：
-
-```yaml
-- CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
-- CARGO_TARGET_DIR=/data/.cargo/target
-- SCCACHE_DIR=/data/cache/sccache
-- SCCACHE_DISABLE=${SCCACHE_DISABLE:-0}
-- ENABLE_SCCACHE=${ENABLE_SCCACHE:-1}
-```
-
-`SCCACHE_DISABLE=1` 或兼容变量 `ENABLE_SCCACHE=0` 会关闭 sccache，并从
-最终 `MaterializedEnv` 删除 `RUSTC_WRAPPER`；关闭信号不会只依赖 sccache
-自身解释。sccache 启用时，Rust profile 同样会从最终环境删除
-`CARGO_INCREMENTAL`；关闭 sccache 后才会应用其默认值或 Compose 覆盖值。具体 DSL 和优先级见 [Environment DSL 参考](docs/dsl.md) 与
-[运行时与 CLI](docs/runtime.md)。
+工具相关的变量和缓存路径由镜像或管理员提供的 profile 声明。`dev-env` 不
+内置特定语言工具或工具管理器的配置逻辑；具体 DSL 和优先级见
+[Environment DSL 参考](docs/dsl.md) 与 [运行时与 CLI](docs/runtime.md)。
 
 ## 快速开始
 
@@ -93,7 +81,7 @@ Rust 镜像使用这一机制配置 Cargo 和 sccache：
 docker exec -it <container> dev-env shell
 
 # 执行任意非 shell 命令
-docker exec <container> dev-env exec -- cargo test
+docker exec <container> dev-env exec -- printf '%s\n' 'command environment'
 
 # 查看脱敏后的最终环境
 docker exec <container> dev-env print --format json
@@ -191,19 +179,14 @@ child process 由 `CommandLine` 使用 `env_clear()` 后注入 `MaterializedEnv`
 
 ## 当前镜像中的 profile
 
-基础 NixOS Docker runtime 在 [`modules/core/runtime.nix`](../modules/core/runtime.nix) 生成 `nixos-docker` profile，提供 workspace `/workspace`、Bash 定义、Nix 相关变量和基础 PATH。coding-images 派生镜像通过额外的 profile 文件增加 provider 和运行时变量：
+基础 NixOS Docker runtime 在 [`modules/core/runtime.nix`](../modules/core/runtime.nix) 生成 `nixos-docker` profile，提供 workspace `/workspace`、Bash 定义、Nix 相关变量和基础 PATH。下游镜像可以通过额外的受信任 profile 文件声明 provider 和运行时变量：
 
 | profile | 继承 | 主要内容 |
 | --- | --- | --- |
 | `nixos-docker` | — | 基础 shell、PATH、Nix 环境和 bootstrap handoff |
-| `coding-images` | `nixos-docker` | mise、Devbox provider、共享数据目录变量 |
-| `coding-images-podman` | `coding-images` | Podman runtime 和容器数据目录 |
-| `coding-images-rust` | `coding-images` | Rustup、pnpm、sccache 和 Rust 环境 |
-| `coding-images-rust-wasm` | `coding-images-rust` | Fontconfig、headless 图形相关变量 |
-| `coding-images-qemu` | `coding-images-podman` | QEMU 数据目录；`/dev/kvm` 权限由容器运行时设备配置提供 |
-| `coding-images-qemu-rust` | `coding-images-qemu` | QEMU + Rust 环境 |
+| 下游 image profile | `nixos-docker` 或其他受信任 profile | 镜像自有的 provider 与运行时变量 |
 
-基础运行时 profile 由 [`modules/core/runtime.nix`](../modules/core/runtime.nix) 生成；Rust 派生镜像的模块入口见 [`images/rust/image.nix`](../images/rust/image.nix)。
+基础运行时 profile 由 [`modules/core/runtime.nix`](../modules/core/runtime.nix) 生成。NixOS 镜像入口见 [`images/base/image.nix`](../images/base/image.nix)；语言工具由派生镜像自行声明。
 
 ## Rust workspace 结构
 
