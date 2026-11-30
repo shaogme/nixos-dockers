@@ -9,16 +9,16 @@
       },
       "branch": "main",
       "submodules": false,
-      "revision": "72105d1a227b4fb40b2fda9fa4936dc148c21540",
-      "url": "https://github.com/shaogme/mise-nixcache/archive/72105d1a227b4fb40b2fda9fa4936dc148c21540.tar.gz",
-      "hash": "sha256-OE+4vWsu2ztFKXvtea9vCbs4kgUNhOM9AbD0gDZk/9Y="
+      "revision": "8d3aff00ac60009d25e924e2eace26380c6c61e4",
+      "url": "https://github.com/shaogme/mise-nixcache/archive/8d3aff00ac60009d25e924e2eace26380c6c61e4.tar.gz",
+      "hash": "sha256-1T9S7DtylG/rio21wrGyJXbUHjJ3fcQKB5n6pEd795E="
     },
     "nixpkgs": {
       "type": "Channel",
       "name": "nixpkgs-unstable",
       "artifact": "nixexprs.tar.xz",
-      "url": "https://releases.nixos.org/nixpkgs/nixpkgs-26.11pre1128667.332be32d7d0c/nixexprs.tar.xz",
-      "hash": "sha256-FjoW85+KRMxB9KKR+QUI0yqHstzugV8jd6oA0t/eK/I="
+      "url": "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1132592.d9479961b0aa/nixexprs.tar.xz",
+      "hash": "sha256-5EFZaov0q2rc2+iyo6SZwY8qZcJ/TjB0v9i/UniJoZI="
     }
   },
   "version": 8
