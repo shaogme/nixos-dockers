@@ -31,7 +31,15 @@ pub trait ShellAdapter {
         config
             .validate(self.id())
             .map_err(|source| ShellBuildError::Model { source })?;
-        build_with_configured_args(self.command(config), config.interactive_args(), args)
+        let configured: &[String] = if config.command_arg().is_some_and(|command_arg| {
+            args.iter()
+                .any(|argument| argument.as_os_str() == OsStr::new(command_arg))
+        }) {
+            &[]
+        } else {
+            config.interactive_args()
+        };
+        build_with_configured_args(self.command(config), configured, args)
     }
 
     fn build_login(

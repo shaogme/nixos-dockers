@@ -59,6 +59,10 @@ fn adapter_uses_profile_arguments_and_keeps_extra_arguments_as_argv() {
         vec!["-i", "-x", "argument with spaces"]
     );
 
+    let command_args = vec![OsString::from("-c"), OsString::from("printf command")];
+    let command = adapter.build_interactive(&config, &command_args).unwrap();
+    assert_eq!(strings(command.args()), vec!["-c", "printf command"]);
+
     let login = adapter.build_login(&config, &extra).unwrap();
     assert_eq!(
         strings(login.args()),

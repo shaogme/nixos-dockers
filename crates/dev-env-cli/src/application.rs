@@ -5,7 +5,8 @@ use {
         TrustApi,
     },
     dev_env_model::{
-        BackendRequest, BackendResponse, PreparedResponse, RequestContext, RequestMode, TrustTarget,
+        BackendRequest, BackendResponse, EffectiveIdentity, EnvValue, MaterializedEnv,
+        PreparedResponse, RequestContext, RequestMode, TrustTarget,
     },
     dev_env_shell::{CommandLine, Shim},
     serde_json::{to_string, to_string_pretty, Value as JsonValue},
@@ -97,7 +98,8 @@ fn run_exec(options: &CliOptions, command: Vec<OsString>) -> Result<i32, CliErro
         .expect("argument parser requires a command");
     let line = CommandLine::try_new(program, arguments.collect::<Vec<_>>())?;
     let prepared = prepare_client(options, RequestMode::Exec, None, Vec::new())?;
-    ProcessApi::execute(line, &prepared.materialized_environment, &prepared.cwd)
+    let environment = identity_environment(&prepared.materialized_environment, &prepared.identity);
+    ProcessApi::execute(line, &environment, &prepared.cwd)
 }
 
 fn run_shell(
@@ -117,7 +119,8 @@ fn run_shell(
     };
     let prepared = prepare_client(options, mode, shell, args.clone())?;
     let line = prepared_command_line(&prepared)?;
-    ProcessApi::execute(line, &prepared.materialized_environment, &prepared.cwd)
+    let environment = identity_environment(&prepared.materialized_environment, &prepared.identity);
+    ProcessApi::execute(line, &environment, &prepared.cwd)
 }
 
 fn run_shim(
@@ -144,7 +147,8 @@ fn run_shim(
     // every valid invocation.  The shim path itself is owned by the image
     // layout and is not the configured real shell command.
     let line = Shim::new(real).build(&args)?;
-    ProcessApi::execute(line, &prepared.materialized_environment, &prepared.cwd)
+    let environment = identity_environment(&prepared.materialized_environment, &prepared.identity);
+    ProcessApi::execute(line, &environment, &prepared.cwd)
 }
 
 fn ensure_backend_options(options: &CliOptions) -> Result<(), CliError> {
@@ -219,6 +223,26 @@ fn prepared_command_line(prepared: &PreparedResponse) -> Result<CommandLine, Cli
     .map_err(CliError::CommandLine)
 }
 
+fn identity_environment(
+    environment: &MaterializedEnv,
+    identity: &EffectiveIdentity,
+) -> MaterializedEnv {
+    let mut environment = environment.clone();
+    environment.insert(
+        "HOME".to_owned(),
+        EnvValue::public(identity.home().to_string_lossy().into_owned()),
+    );
+    environment.insert(
+        "USER".to_owned(),
+        EnvValue::public(identity.user().to_owned()),
+    );
+    environment.insert(
+        "LOGNAME".to_owned(),
+        EnvValue::public(identity.user().to_owned()),
+    );
+    environment
+}
+
 fn run_print(
     options: &CliOptions,
     format: OutputFormat,
@@ -229,11 +253,8 @@ fn run_print(
     }
     ensure_backend_options(options)?;
     let prepared = prepare_client(options, RequestMode::Print, shell, Vec::new())?;
-    OutputApi::print_materialized_environment(
-        &prepared.materialized_environment,
-        format,
-        options.show_secrets,
-    )?;
+    let environment = identity_environment(&prepared.materialized_environment, &prepared.identity);
+    OutputApi::print_materialized_environment(&environment, format, options.show_secrets)?;
     Ok(0)
 }
 
